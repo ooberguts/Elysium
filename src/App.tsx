@@ -252,6 +252,8 @@ export default function App() {
     void refresh().catch(() => {});
   });
   const { state: playback, current } = player;
+  const currentSong = current?.kind === 'music' ? current : undefined;
+  const currentArtist = currentSong?.artist || currentSong?.albumArtist;
   const capture = useAudioCapture();
   const broadcast = useBroadcast();
   useEffect(() => {
@@ -1126,10 +1128,15 @@ export default function App() {
         }
       } catch (e) {
         notify(String(e));
-        return;
+        return false;
       }
     }
     setMini(!mini);
+    return true;
+  }
+  async function openPlayingMetadata(open: () => void) {
+    if (mini && !(await toggleMini())) return;
+    open();
   }
   async function togglePin() {
     try {
@@ -2779,18 +2786,45 @@ export default function App() {
                 if (current) openItemMenu([current], e);
               }}
             >
-              <button className="track-title-button" onClick={() => setNowPlaying(!nowPlaying)}>
+              <button
+                className="track-title-button"
+                aria-haspopup={currentSong ? 'dialog' : undefined}
+                title={current?.title}
+                onClick={() => {
+                  if (currentSong) void openPlayingMetadata(() => setInfoIds([currentSong.id]));
+                  else setNowPlaying(!nowPlaying);
+                }}
+              >
                 {current?.title || 'Nothing playing yet'}
               </button>
-              <span>
-                {current?.artist ||
-                  current?.series ||
-                  (current
-                    ? [current.year, current.kind === 'movie' ? 'Movie' : current.format]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : 'Pick something you love.')}
-              </span>
+              {currentArtist ? (
+                <button
+                  className="footer-detail-button"
+                  title={currentArtist}
+                  onClick={() => void openPlayingMetadata(() => openArtist(currentArtist))}
+                >
+                  {currentArtist}
+                </button>
+              ) : (
+                <span>
+                  {current?.artist ||
+                    current?.series ||
+                    (current
+                      ? [current.year, current.kind === 'movie' ? 'Movie' : current.format]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : 'Pick something you love.')}
+                </span>
+              )}
+              {currentSong?.album && (
+                <button
+                  className="footer-detail-button"
+                  title={currentSong.album}
+                  onClick={() => void openPlayingMetadata(() => openAlbum(currentSong))}
+                >
+                  {currentSong.album}
+                </button>
+              )}
               <small className="broadcast-status broadcast-status-off">Not broadcasting</small>
               {current && !current.serverId && (
                 <Rating

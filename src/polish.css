@@ -375,7 +375,7 @@ textarea:focus-visible {
   width: 18%;
   max-width: 230px;
 }
-.footer-info > span {
+.footer-info > :is(span, .footer-detail-button) {
   margin-top: 5px;
   font-size: 11px;
 }
