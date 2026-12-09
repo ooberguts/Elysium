@@ -92,6 +92,8 @@ import { MetadataDialog } from './MetadataEditor';
 import { ContextMenu, type MenuAction } from './ContextMenu';
 import { contextSelection, selectLibraryItem } from './selection';
 import { InterfaceModeToggle } from './InterfaceModeToggle';
+import { AppearanceColors } from './AppearanceColors';
+import { DEFAULT_COLORS, readThemeColors, themeStyle, type Theme } from './appearance';
 import { AppUpdates, useUpdates } from './updates';
 import { CollectionPage } from './CollectionPage';
 import { useNavigation } from './navigation';
@@ -164,11 +166,13 @@ export default function App() {
     [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState(''),
     [series, setSeries] = useState('');
-  const [theme, setTheme] = useState('silver'),
+  const [theme, setTheme] = useState<Theme>('silver'),
+    [themeColors, setThemeColors] = useState(DEFAULT_COLORS),
     [compact, setCompact] = useState(false),
     [touchMode, setTouchMode] = useState(false),
     [grid, setGrid] = useState(false),
     [sort, setSort] = useState('title');
+  const appearance = useMemo(() => themeStyle(theme, themeColors), [theme, themeColors]);
   const [mini, setMini] = useState(false),
     [pinned, setPinned] = useState(true),
     [queueOpen, setQueueOpen] = useState(false),
@@ -186,6 +190,7 @@ export default function App() {
     [audioSourceOpen, setAudioSourceOpen] = useState(false),
     [eqOpen, setEqOpen] = useState(false);
   const [sourceDialog, setSourceDialog] = useState(false),
+    [sourceDisconnect, setSourceDisconnect] = useState<Source | null>(null),
     [playlistDialog, setPlaylistDialog] = useState(false),
     [playlistEdit, setPlaylistEdit] = useState<Playlist | null>(null),
     [playlistDelete, setPlaylistDelete] = useState<Playlist | null>(null),
@@ -544,7 +549,8 @@ export default function App() {
             })
             .catch(() => {});
         }
-        setTheme(data.settings.theme || 'silver');
+        setTheme(data.settings.theme === 'graphite' ? 'graphite' : 'silver');
+        setThemeColors(readThemeColors(data.settings));
         setCompact(data.settings.compact === 'true');
         setTouchMode(data.settings.interfaceMode === 'touch');
         setVisualMode(
@@ -592,6 +598,9 @@ export default function App() {
       void native('save_settings', {
         values: {
           theme,
+          themeSurface: themeColors.surface,
+          themeSidebar: themeColors.sidebar,
+          themeAccent: themeColors.accent,
           compact: String(compact),
           interfaceMode: touchMode ? 'touch' : 'standard',
           visualMode,
@@ -608,6 +617,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [
     theme,
+    themeColors,
     compact,
     touchMode,
     visualMode,
@@ -813,6 +823,16 @@ export default function App() {
         await refresh();
         notify('Source location updated');
       });
+  }
+  async function disconnectSource(source: Source) {
+    await task(`Disconnecting ${source.name}…`, async () => {
+      const ids = new Set(await native<string[]>('disconnect_source', { sourceId: source.id }));
+      player.removeQueueItems(ids);
+      setSelected((selection) => new Set([...selection].filter((id) => !ids.has(id))));
+      setSourceDisconnect(null);
+      await refresh();
+      notify(`Disconnected ${source.name}`);
+    });
   }
   async function favorite(item: MediaItem) {
     if (item.serverId) {
@@ -1187,12 +1207,8 @@ export default function App() {
       return;
     const ids = items.map((item) => item.id);
     try {
-      if (current && ids.includes(current.id)) await player.stop();
       await native('remove_from_library', { ids });
-      player.set((state) => {
-        const before = state.queue.slice(0, state.index).filter((id) => !ids.includes(id)).length;
-        return { ...state, queue: state.queue.filter((id) => !ids.includes(id)), index: before };
-      });
+      player.removeQueueItems(new Set(ids));
       setSelected(new Set());
       await refresh();
       notify('Removed from library. Original files were kept.');
@@ -1371,7 +1387,9 @@ export default function App() {
       }}
       className={`app ${mini ? 'mini-mode' : ''} ${compact && !touchMode ? 'compact' : ''} ${touchMode ? 'touch-mode' : ''} ${theater && nowPlaying && !mini ? 'theater-mode' : ''} ${(nowPlaying || current?.kind === 'audiobook') && !mini ? 'expanded-player' : ''}`}
       data-theme={theme}
+      data-custom-accent={themeColors.accent ? '' : undefined}
       data-controls={showControls ? 'shown' : 'hidden'}
+      style={appearance}
     >
       {contextMenu && (
         <ContextMenu
@@ -1856,6 +1874,7 @@ export default function App() {
                   })
                 }
                 rebind={(s) => void rebind(s)}
+                disconnect={setSourceDisconnect}
                 add={() => setSourceDialog(true)}
                 busy={!!busy}
               />
@@ -1963,6 +1982,7 @@ export default function App() {
                   <div className="theme-choices">
                     <button
                       className={theme === 'silver' ? 'selected' : ''}
+                      aria-pressed={theme === 'silver'}
                       onClick={() => setTheme('silver')}
                     >
                       <div className="theme-swatch silver" />
@@ -1971,6 +1991,7 @@ export default function App() {
                     </button>
                     <button
                       className={theme === 'graphite' ? 'selected' : ''}
+                      aria-pressed={theme === 'graphite'}
                       onClick={() => setTheme('graphite')}
                     >
                       <div className="theme-swatch graphite" />
@@ -1978,6 +1999,7 @@ export default function App() {
                       {theme === 'graphite' && <Check size={15} />}
                     </button>
                   </div>
+                  <AppearanceColors theme={theme} colors={themeColors} change={setThemeColors} />
                   <label className="checkbox-label">
                     <input
                       type="checkbox"
@@ -3199,6 +3221,31 @@ export default function App() {
           close={() => setSourceDialog(false)}
           add={addSource}
         />
+      )}
+      {sourceDisconnect && (
+        <Modal
+          title="Disconnect library source?"
+          close={() => {
+            if (!busy) setSourceDisconnect(null);
+          }}
+        >
+          <p className="dialog-intro">
+            Disconnect “{sourceDisconnect.name}” and remove its entries from your library and
+            playlists? Your original files will stay where they are.
+          </p>
+          <div className="dialog-actions">
+            <button disabled={!!busy} onClick={() => setSourceDisconnect(null)} autoFocus>
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={!!busy}
+              onClick={() => void disconnectSource(sourceDisconnect)}
+            >
+              {busy ? 'Disconnecting…' : 'Disconnect source'}
+            </button>
+          </div>
+        </Modal>
       )}
       {lanNotice && (
         <Modal title="LAN broadcasting is off" close={() => setLanNotice(false)}>

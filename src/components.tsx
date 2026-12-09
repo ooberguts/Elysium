@@ -18,6 +18,7 @@ import {
   FolderOpen,
   RefreshCw,
   PlugZap,
+  Unplug,
   WifiOff,
   MonitorPlay,
 } from 'lucide-react';
@@ -714,6 +715,7 @@ export function SourcesView({
   scan,
   refreshAll,
   rebind,
+  disconnect,
   add,
   busy,
 }: {
@@ -721,6 +723,7 @@ export function SourcesView({
   scan: (source: Source) => void;
   refreshAll: () => void;
   rebind: (source: Source) => void;
+  disconnect: (source: Source) => void;
   add: () => void;
   busy: boolean;
 }) {
@@ -735,7 +738,7 @@ export function SourcesView({
           <button onClick={refreshAll} disabled={busy || !sources.length}>
             <RefreshCw size={16} /> Refresh all
           </button>
-          <button className="primary" onClick={add}>
+          <button className="primary" onClick={add} disabled={busy}>
             <FolderOpen size={16} /> Add folder
           </button>
         </div>
@@ -776,6 +779,9 @@ export function SourcesView({
             </button>
             <button onClick={() => rebind(source)} disabled={busy}>
               Locate folder
+            </button>
+            <button onClick={() => disconnect(source)} disabled={busy}>
+              <Unplug size={15} /> Disconnect
             </button>
           </div>
         </article>

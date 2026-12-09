@@ -158,6 +158,24 @@ pub fn remove_from_library(ids: Vec<String>, store: State<'_, Arc<Store>>) -> Re
 }
 
 #[tauri::command]
+pub async fn disconnect_source(
+    source_id: String,
+    store: State<'_, Arc<Store>>,
+) -> Result<Vec<String>, String> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if store.scanning.swap(true, Ordering::SeqCst) {
+            return Err("Wait for the library scan to finish before disconnecting a source".into());
+        }
+        let result = store.disconnect_source(&source_id);
+        store.scanning.store(false, Ordering::SeqCst);
+        result
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
 pub async fn import_files(
     paths: Vec<String>,
     kind: Option<String>,

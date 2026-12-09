@@ -508,6 +508,36 @@ export function usePlayer(
     await native('cancel_conversion').catch(() => {});
     set((s) => ({ ...s, currentId: null, playing: false, position: 0, duration: 0 }));
   }, [persistProgress]);
+  const removeQueueItems = useCallback(
+    (ids: ReadonlySet<string>) => {
+      const { currentId } = stateRef.current;
+      if (currentId && ids.has(currentId)) {
+        element()?.pause();
+        void native('cancel_conversion').catch(() => {});
+      }
+      set((state) => {
+        const queue = state.queue.filter((id) => !ids.has(id));
+        if (state.currentId && ids.has(state.currentId)) {
+          return {
+            ...state,
+            queue,
+            index: -1,
+            currentId: null,
+            playing: false,
+            position: 0,
+            duration: 0,
+          };
+        }
+        if (queue.length === state.queue.length) return state;
+        const index =
+          state.index < 0
+            ? -1
+            : state.queue.slice(0, state.index).filter((id) => !ids.has(id)).length;
+        return { ...state, queue, index };
+      });
+    },
+    [element],
+  );
   const pause = useCallback(() => {
     element()?.pause();
     set((s) => ({ ...s, playing: false }));
@@ -535,6 +565,7 @@ export function usePlayer(
     jump,
     persistProgress,
     stop,
+    removeQueueItems,
   };
 }
 export type Player = ReturnType<typeof usePlayer>;

@@ -119,6 +119,7 @@ pub fn run() {
             commands::get_library,
             commands::fill_video_artwork,
             commands::add_source,
+            commands::disconnect_source,
             commands::scan_source,
             commands::cancel_scan,
             commands::import_files,

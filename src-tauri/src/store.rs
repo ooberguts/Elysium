@@ -1,7 +1,7 @@
 use crate::models::*;
 use rusqlite::{params, Connection};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -193,16 +193,25 @@ impl Store {
             tx.execute("DELETE FROM items WHERE id=?1", [id])
                 .map_err(err)?;
         }
-        let lists = read_table::<Playlist>(&tx, "playlists")?;
-        for mut list in lists {
-            list.item_ids.retain(|id| !ids.contains(id));
-            tx.execute(
-                "UPDATE playlists SET data=?2 WHERE id=?1",
-                params![list.id, serde_json::to_string(&list).map_err(err)?],
-            )
-            .map_err(err)?;
-        }
+        remove_playlist_items(&tx, ids)?;
         tx.commit().map_err(err)
+    }
+    pub fn disconnect_source(&self, id: &str) -> Result<Vec<String>, String> {
+        let _tag_edits = self.tag_edits.lock().map_err(err)?;
+        let mut conn = self.db.lock().map_err(err)?;
+        let tx = conn.transaction().map_err(err)?;
+        tx.execute("DELETE FROM sources WHERE id=?1", [id])
+            .map_err(err)?;
+        let ids = {
+            let mut statement = tx
+                .prepare("DELETE FROM items WHERE source_id=?1 RETURNING id")
+                .map_err(err)?;
+            let rows = statement.query_map([id], |row| row.get(0)).map_err(err)?;
+            rows.collect::<Result<Vec<String>, _>>().map_err(err)?
+        };
+        remove_playlist_items(&tx, &ids)?;
+        tx.commit().map_err(err)?;
+        Ok(ids)
     }
     pub fn set_artist_artwork(&self, artist: &str, artwork: Option<&str>) -> Result<(), String> {
         if artist.trim().is_empty() || artist.len() > 1000 {
@@ -314,6 +323,25 @@ fn read_table<T: serde::de::DeserializeOwned>(
         .collect()
 }
 
+fn remove_playlist_items(conn: &Connection, ids: &[String]) -> Result<(), String> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    for mut list in read_table::<Playlist>(conn, "playlists")? {
+        let previous_count = list.item_ids.len();
+        list.item_ids.retain(|id| !ids.contains(id.as_str()));
+        if list.item_ids.len() != previous_count {
+            conn.execute(
+                "UPDATE playlists SET data=?2 WHERE id=?1",
+                params![list.id, serde_json::to_string(&list).map_err(err)?],
+            )
+            .map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,6 +391,74 @@ mod tests {
         assert!(reopened.is_excluded(&item.path).unwrap());
         reopened.include_path(&item.path).unwrap();
         assert!(!reopened.is_excluded(&item.path).unwrap());
+    }
+    #[test]
+    fn disconnecting_an_offline_source_removes_its_entries_and_allows_adding_it_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("music");
+        let offline_folder = dir.path().join("unmounted");
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join("song.mp3");
+        let independent = dir.path().join("import.mp3");
+        std::fs::write(&file, b"source media").unwrap();
+        std::fs::write(&independent, b"independently imported media").unwrap();
+
+        let database = dir.path().join("data");
+        let store = Store::new(database.clone(), PathBuf::new()).unwrap();
+        let mut source = Source {
+            id: "source".into(),
+            name: "Music".into(),
+            path: folder
+                .canonicalize()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            kind: "music".into(),
+            online: true,
+            scanned_at: 0,
+            count: 1,
+        };
+        store.save_source(&source).unwrap();
+        let item = crate::media::read_media(&store, &file, Some(&source)).unwrap();
+        let imported = crate::media::read_media(&store, &independent, None).unwrap();
+        store.save_item(&item).unwrap();
+        store.save_item(&imported).unwrap();
+        store
+            .save_playlist(&Playlist {
+                id: "list".into(),
+                name: "List".into(),
+                rule: None,
+                item_ids: vec![item.id.clone(), imported.id.clone(), item.id.clone()],
+                artwork: None,
+            })
+            .unwrap();
+
+        std::fs::rename(&folder, &offline_folder).unwrap();
+        assert!(!store.library().unwrap().sources[0].online);
+        assert_eq!(store.disconnect_source(&source.id).unwrap(), [item.id]);
+        assert!(store.disconnect_source(&source.id).unwrap().is_empty());
+        drop(store);
+
+        let store = Store::new(database, PathBuf::new()).unwrap();
+        let library = store.library().unwrap();
+        assert!(library.sources.is_empty());
+        assert_eq!(library.items.len(), 1);
+        assert_eq!(library.items[0].id, imported.id);
+        assert_eq!(library.playlists[0].item_ids, [imported.id]);
+        assert_eq!(
+            std::fs::read(offline_folder.join("song.mp3")).unwrap(),
+            b"source media"
+        );
+        assert!(!store.is_excluded(&item.path).unwrap());
+
+        std::fs::rename(&offline_folder, &folder).unwrap();
+        source.id = "reconnected-source".into();
+        source.kind = "audiobook".into();
+        store.save_source(&source).unwrap();
+        let reconnected = crate::media::read_media(&store, &file, Some(&source)).unwrap();
+        store.save_item(&reconnected).unwrap();
+        assert_eq!(reconnected.kind, "audiobook");
+        assert_eq!(reconnected.source_id.as_deref(), Some(source.id.as_str()));
     }
     #[test]
     fn playlist_edits_preserve_tracks_and_support_legacy_artwork() {

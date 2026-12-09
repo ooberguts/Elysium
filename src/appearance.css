@@ -1,0 +1,44 @@
+.appearance-colors {
+  max-width: 570px;
+  margin-bottom: 21px;
+  padding: 15px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--subtle);
+}
+.appearance-colors-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.appearance-colors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+}
+.appearance-color > span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.appearance-color-fields {
+  display: flex;
+  gap: 6px;
+}
+.app .appearance-color-fields input[type='color'] {
+  width: 37px;
+  min-height: 33px;
+  flex: 0 0 37px;
+  padding: 3px;
+  cursor: pointer;
+}
+.appearance-color-fields input[type='text'] {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.app .appearance-color-fields input[aria-invalid='true'] {
+  border-color: var(--danger);
+}

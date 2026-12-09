@@ -64,15 +64,19 @@ button {
     box-shadow 0.15s;
 }
 button.primary {
-  background: #28796d;
-  border-color: #28796d;
-  color: #fff;
+  background: var(--primary-fill, #28796d);
+  border-color: var(--primary-fill, #28796d);
+  color: var(--primary-text, #fff);
 }
 button:hover:not(:disabled) {
   filter: brightness(0.97);
 }
 .app[data-theme='graphite'] button:hover:not(:disabled) {
   filter: brightness(1.12);
+}
+.app[data-custom-accent] button.primary:hover:not(:disabled) {
+  filter: none;
+  box-shadow: 0 0 0 2px var(--selection);
 }
 button:focus-visible,
 input:focus-visible,
