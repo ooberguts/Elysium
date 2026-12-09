@@ -78,6 +78,7 @@ import {
   viewItems,
 } from './domain';
 import { usePlayer } from './player';
+import { PlaybackSeek } from './PlaybackSeek';
 import { Visualizer, VisualizerOptions } from './visualizers/Visualizer';
 import { PresetGallery } from './visualizers/PresetGallery';
 import { useAudioCapture, type AudioDevice } from './visualizers/capture';
@@ -2866,20 +2867,11 @@ export default function App() {
                   {playback.repeat === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />}
                 </button>
               </div>
-              <div className="seek-row">
-                <span>{seconds(playback.position)}</span>
-                <input
-                  type="range"
-                  aria-label="Playback position"
-                  min="0"
-                  max={playback.duration || 1}
-                  step="0.1"
-                  value={Math.min(playback.position, playback.duration || 1)}
-                  onChange={(e) => player.seek(Number(e.target.value))}
-                  disabled={!current}
-                />
-                <span>{seconds(playback.duration)}</span>
-              </div>
+              {!mini && (
+                <div className="seek-row">
+                  <PlaybackSeek key={current?.id} player={player} label="Playback position" />
+                </div>
+              )}
             </div>
             <div className="footer-visual">
               {visualMode === 'album-art' ? (
@@ -3119,17 +3111,7 @@ export default function App() {
       )}
       {mini && (
         <div className="mini-seek">
-          <span>{seconds(playback.position)}</span>
-          <input
-            type="range"
-            aria-label="Mini player playback position"
-            min="0"
-            max={playback.duration || 1}
-            value={Math.min(playback.position, playback.duration || 1)}
-            step=".1"
-            onChange={(e) => player.seek(Number(e.target.value))}
-          />
-          <span>{seconds(playback.duration)}</span>
+          <PlaybackSeek key={current?.id} player={player} label="Mini player playback position" />
           <button
             className="icon-button"
             aria-label={pinned ? 'Unpin mini player' : 'Pin mini player'}

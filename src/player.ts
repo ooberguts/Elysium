@@ -419,9 +419,10 @@ export function usePlayer(
           0,
           Math.min(position, Number.isFinite(media.duration) ? media.duration : position),
         );
-        if (currentRef.current) checkpoint(currentRef.current, media.currentTime);
+        const time = media.currentTime;
+        lastSave.current = time;
         void persistProgress();
-        set((s) => ({ ...s, position: media.currentTime }));
+        set((s) => ({ ...s, position: time }));
       }
     },
     [element, persistProgress],
