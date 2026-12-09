@@ -187,8 +187,9 @@ export function CollectionPage({
                     event.dataTransfer.effectAllowed = 'copy';
                   }}
                   onClick={(event) => select(item, event, visibleItems)}
-                  onDoubleClick={() => {
-                    if (!touchMode) play(item, album.items);
+                  onDoubleClick={(event) => {
+                    if (event.target instanceof Element && !event.target.closest('button'))
+                      play(item, album.items);
                   }}
                   onContextMenu={(event) => contextMenu(item, event)}
                   onKeyDown={(event) => {

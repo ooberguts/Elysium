@@ -250,8 +250,9 @@ export function TrackTable({
                   }
                 }}
                 onClick={(e) => select(item, e)}
-                onDoubleClick={() => {
-                  if (!touchMode) play(item);
+                onDoubleClick={(event) => {
+                  if (event.target instanceof Element && !event.target.closest('button, summary'))
+                    play(item);
                 }}
                 onContextMenu={(e) => contextMenu(item, e, row.index)}
               >

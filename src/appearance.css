@@ -36,6 +36,7 @@
   cursor: pointer;
 }
 .appearance-color-fields input[type='text'] {
+  min-width: 0;
   width: 100%;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }

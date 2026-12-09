@@ -1,13 +1,41 @@
 import type { CSSProperties } from 'react';
 
 export type Theme = 'silver' | 'graphite';
-export type ThemeColors = { surface: string; sidebar: string; accent: string };
+export type ThemeColors = {
+  surface: string;
+  sidebar: string;
+  accent: string;
+  selection: string;
+  status: string;
+  notification: string;
+};
 
-export const DEFAULT_COLORS: ThemeColors = { surface: '', sidebar: '', accent: '' };
+export const DEFAULT_COLORS: ThemeColors = {
+  surface: '',
+  sidebar: '',
+  accent: '',
+  selection: '',
+  status: '',
+  notification: '',
+};
 
 export const themeSwatches: Record<Theme, ThemeColors> = {
-  silver: { surface: '#fbfcfb', sidebar: '#edf2ef', accent: '#28796d' },
-  graphite: { surface: '#162224', sidebar: '#131f20', accent: '#83c9b2' },
+  silver: {
+    surface: '#fbfcfb',
+    sidebar: '#edf2ef',
+    accent: '#28796d',
+    selection: '#e0efea',
+    status: '#5d967f',
+    notification: '#243b3a',
+  },
+  graphite: {
+    surface: '#162224',
+    sidebar: '#131f20',
+    accent: '#83c9b2',
+    selection: '#263f36',
+    status: '#8abca6',
+    notification: '#e3eee9',
+  },
 };
 
 export function hexColor(value = '') {
@@ -20,6 +48,9 @@ export function readThemeColors(settings: Record<string, string>): ThemeColors {
     surface: hexColor(settings.themeSurface),
     sidebar: hexColor(settings.themeSidebar),
     accent: hexColor(settings.themeAccent),
+    selection: hexColor(settings.themeSelection),
+    status: hexColor(settings.themeStatus),
+    notification: hexColor(settings.themeNotification),
   };
 }
 
@@ -46,8 +77,8 @@ function luminance(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-function readableColor(color: string, backgrounds: string[], toward: string) {
-  const levels = backgrounds.map(luminance);
+function contrastingColor(color: string, against: string[], toward: string) {
+  const levels = against.map(luminance);
   for (let step = 0; step < 20; step++) {
     const candidate = mix(color, toward, step / 20);
     const level = luminance(candidate);
@@ -63,7 +94,7 @@ export function themeStyle(
   theme: Theme,
   colors: ThemeColors,
 ): CSSProperties & Record<`--${string}`, string> {
-  if (!colors.surface && !colors.sidebar && !colors.accent) return {};
+  if (!Object.values(colors).some(Boolean)) return {};
 
   const defaults = themeSwatches[theme];
   const dark = theme === 'graphite';
@@ -72,11 +103,25 @@ export function themeStyle(
   const sidebar = colors.sidebar ? mix(defaults.sidebar, colors.sidebar, 0.24) : defaults.sidebar;
   const subtle = colors.surface ? mix(surface, toward, 0.045) : dark ? '#1c2a2d' : '#f2f5f4';
   const accentChoice = colors.accent || defaults.accent;
-  const selection = mix(surface, accentChoice, 0.13);
-  const sidebarSelection = mix(sidebar, accentChoice, 0.15);
+  const selectionChoice = colors.selection || accentChoice;
+  const text = dark ? '#e3eee9' : '#243b3a';
+  const selection = contrastingColor(
+    mix(surface, selectionChoice, colors.selection ? 0.5 : 0.13),
+    [text],
+    surface,
+  );
+  const sidebarSelection = contrastingColor(
+    mix(sidebar, selectionChoice, colors.selection ? 0.5 : 0.15),
+    [text],
+    sidebar,
+  );
   const backgrounds = [surface, sidebar, subtle, selection, sidebarSelection];
-  const accent = readableColor(accentChoice, backgrounds, toward);
-  const muted = readableColor(dark ? '#9aada7' : '#677a78', backgrounds, toward);
+  const accent = contrastingColor(accentChoice, backgrounds, toward);
+  const muted = contrastingColor(dark ? '#9aada7' : '#677a78', backgrounds, toward);
+  const statusBackground = colors.status ? mix(surface, colors.status, 0.12) : surface;
+  const status = colors.status
+    ? contrastingColor(colors.status, [surface, sidebar, statusBackground], toward)
+    : defaults.status;
 
   return {
     ...(colors.surface && {
@@ -90,19 +135,30 @@ export function themeStyle(
       '--control-bottom': subtle,
       '--welcome-glow': mix(surface, colors.surface, 0.12),
     }),
-    '--sidebar': sidebar,
-    '--sidebar-icon': muted,
-    '--sidebar-selection': sidebarSelection,
-    '--sidebar-selection-border': mix(sidebarSelection, accent, 0.17),
-    '--sidebar-selected-text': accent,
-    '--selection': selection,
-    '--muted': muted,
-    '--accent': accent,
+    ...((colors.surface || colors.sidebar || colors.accent || colors.selection) && {
+      '--sidebar': sidebar,
+      '--sidebar-icon': muted,
+      '--sidebar-selection': sidebarSelection,
+      '--sidebar-selection-border': mix(sidebarSelection, accent, 0.17),
+      '--sidebar-selected-text': accent,
+      '--selection': selection,
+      '--muted': muted,
+      '--accent': accent,
+    }),
     ...(colors.accent && {
       '--primary-fill': accent,
       '--primary-text': luminance(accent) > 0.179 ? '#000000' : '#ffffff',
       '--seek-color': accent,
       '--visual-color': accent,
+    }),
+    ...(colors.status && {
+      '--green': status,
+      '--green-bg': statusBackground,
+      '--green-border': mix(statusBackground, status, 0.32),
+    }),
+    ...(colors.notification && {
+      '--notification-fill': colors.notification,
+      '--notification-text': luminance(colors.notification) > 0.179 ? '#000000' : '#ffffff',
     }),
   };
 }

@@ -9,9 +9,12 @@ import {
 import './appearance.css';
 
 const fields = [
-  { key: 'surface', label: 'Surface tint' },
-  { key: 'sidebar', label: 'Sidebar tint' },
+  { key: 'surface', label: 'Window tint' },
+  { key: 'sidebar', label: 'Navigation tint' },
   { key: 'accent', label: 'Accent' },
+  { key: 'selection', label: 'Selected items' },
+  { key: 'status', label: 'Connection status' },
+  { key: 'notification', label: 'Notifications' },
 ] as const;
 
 function ColorSetting({
@@ -70,10 +73,10 @@ export function AppearanceColors({
   return (
     <div className="appearance-colors">
       <div className="appearance-colors-heading">
-        <h3>Custom colors</h3>
+        <h3>Custom theme</h3>
         <button
           className="small-button"
-          disabled={!colors.surface && !colors.sidebar && !colors.accent}
+          disabled={!Object.values(colors).some(Boolean)}
           onClick={() => change(DEFAULT_COLORS)}
         >
           Reset colors

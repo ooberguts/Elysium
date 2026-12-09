@@ -634,7 +634,14 @@ hr {
 .selection-label {
   color: var(--muted);
   font-size: 10px;
+  flex: 0 0 15ch;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.view-controls .selection-toggle {
+  min-width: 102px;
 }
 .sort-control {
   display: flex;
@@ -1927,8 +1934,8 @@ summary::-webkit-details-marker {
   display: flex;
   align-items: center;
   gap: 20px;
-  background: var(--text);
-  color: var(--surface);
+  background: var(--notification-fill, var(--text));
+  color: var(--notification-text, var(--surface));
   border: 1px solid #ffffff11;
   border-radius: 8px;
   padding: 11px 13px 11px 18px;

@@ -601,6 +601,9 @@ export default function App() {
           themeSurface: themeColors.surface,
           themeSidebar: themeColors.sidebar,
           themeAccent: themeColors.accent,
+          themeSelection: themeColors.selection,
+          themeStatus: themeColors.status,
+          themeNotification: themeColors.notification,
           compact: String(compact),
           interfaceMode: touchMode ? 'touch' : 'standard',
           visualMode,
@@ -1082,6 +1085,7 @@ export default function App() {
     }
   }
   function select(item: MediaItem, event: React.MouseEvent, collection = filtered) {
+    if (event.detail > 1) return;
     const index = collection.findIndex((i) => i.id === item.id);
     const anchor = selectedAnchor.current;
     const options = {
@@ -1958,27 +1962,8 @@ export default function App() {
               <div className="settings-view">
                 <p className="eyebrow">MAKE YOURSELF AT HOME</p>
                 <h1>Preferences</h1>
-                <section ref={lanPreferences} className="lan-preferences" tabIndex={-1}>
-                  <BroadcastPreferences
-                    broadcast={broadcast}
-                    library={library}
-                    setEnabled={setLanEnabled}
-                    refresh={refresh}
-                  />
-                </section>
                 <section>
                   <h2>Appearance</h2>
-                  <label className="checkbox-label interface-preference">
-                    <input
-                      type="checkbox"
-                      checked={touchMode}
-                      onChange={(event) => setTouchMode(event.target.checked)}
-                    />
-                    <span>
-                      Touch-friendly controls
-                      <small>Use larger buttons and tap to select multiple items.</small>
-                    </span>
-                  </label>
                   <div className="theme-choices">
                     <button
                       className={theme === 'silver' ? 'selected' : ''}
@@ -2000,6 +1985,17 @@ export default function App() {
                     </button>
                   </div>
                   <AppearanceColors theme={theme} colors={themeColors} change={setThemeColors} />
+                  <label className="checkbox-label interface-preference">
+                    <input
+                      type="checkbox"
+                      checked={touchMode}
+                      onChange={(event) => setTouchMode(event.target.checked)}
+                    />
+                    <span>
+                      Touch-friendly controls
+                      <small>Use larger buttons and tap to select multiple items.</small>
+                    </span>
+                  </label>
                   <label className="checkbox-label">
                     <input
                       type="checkbox"
@@ -2016,6 +2012,14 @@ export default function App() {
                       </small>
                     </span>
                   </label>
+                </section>
+                <section ref={lanPreferences} className="lan-preferences" tabIndex={-1}>
+                  <BroadcastPreferences
+                    broadcast={broadcast}
+                    library={library}
+                    setEnabled={setLanEnabled}
+                    refresh={refresh}
+                  />
                 </section>
                 <section>
                   <h2>Sound & visuals</h2>
@@ -2365,7 +2369,7 @@ export default function App() {
                     {selected.size ? `${selected.size} selected` : `${filtered.length} items`}
                   </span>
                   <button
-                    className="small-button"
+                    className="small-button selection-toggle"
                     onClick={() =>
                       setSelected(
                         new Set(
@@ -2380,32 +2384,32 @@ export default function App() {
                       ? 'Clear selection'
                       : 'Select all'}
                   </button>
-                  {selected.size > 0 && (
-                    <>
-                      <button className="small-button" onClick={() => setInfoIds([...selected])}>
-                        <Info size={14} />
-                        Edit metadata
-                      </button>
-                      <button
-                        className="small-button"
-                        onClick={() =>
-                          void removeFromLibrary(
-                            allItems.filter((item) => selected.has(item.id) && !item.serverId),
-                          )
-                        }
-                        disabled={
-                          ![...selected].some((id) => library.items.some((item) => item.id === id))
-                        }
-                      >
-                        Remove from library
-                      </button>
-                      <AddToPlaylist
-                        playlists={library.playlists}
-                        add={(id) => void addToPlaylist(id)}
-                        disabled={![...selected].some((id) => !id.includes(':'))}
-                      />
-                    </>
-                  )}
+                  <button
+                    className="small-button"
+                    disabled={!selected.size}
+                    onClick={() => setInfoIds([...selected])}
+                  >
+                    <Info size={14} />
+                    Edit metadata
+                  </button>
+                  <button
+                    className="small-button"
+                    onClick={() =>
+                      void removeFromLibrary(
+                        allItems.filter((item) => selected.has(item.id) && !item.serverId),
+                      )
+                    }
+                    disabled={
+                      ![...selected].some((id) => library.items.some((item) => item.id === id))
+                    }
+                  >
+                    Remove from library
+                  </button>
+                  <AddToPlaylist
+                    playlists={library.playlists}
+                    add={(id) => void addToPlaylist(id)}
+                    disabled={![...selected].some((id) => !id.includes(':'))}
+                  />
                   {view === 'tv' && (
                     <select
                       className="compact-select"
