@@ -412,7 +412,7 @@ export function usePlayer(
     [element, persistProgress],
   );
   const seek = useCallback(
-    (position: number) => {
+    (position: number, { preview = false }: { preview?: boolean } = {}) => {
       const media = element();
       if (media && Number.isFinite(position)) {
         media.currentTime = Math.max(
@@ -421,6 +421,7 @@ export function usePlayer(
         );
         const time = media.currentTime;
         lastSave.current = time;
+        if (preview) return;
         void persistProgress();
         set((s) => ({ ...s, position: time }));
       }
