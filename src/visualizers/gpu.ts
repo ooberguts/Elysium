@@ -1,10 +1,17 @@
 import type { AudioFeatures } from './audio';
 import { VISUALIZER_PRESETS, type VisualizerPreset } from './catalog';
 import { bloomShader, compositeShader, sceneShader, vertexShader } from './shaders';
-import { MusicalMotion } from './motion';
+import { MusicalMotion, SignalHistory } from './motion';
 
 type Target = { texture: WebGLTexture; framebuffer: WebGLFramebuffer };
 type Program = { handle: WebGLProgram; uniforms: Map<string, WebGLUniformLocation | null> };
+const trailSeconds: Partial<Record<VisualizerPreset['id'], number>> = {
+  iris: 0.065,
+  ribbons: 0.065,
+  current: 0.17,
+  garden: 0.055,
+  aurora: 0.1,
+};
 
 /** Audio-driven feedback, quarter-size separable bloom, and a final dissolve.
  * All targets are bounded; no per-frame GPU allocations or synchronous readbacks. */
@@ -19,6 +26,8 @@ export class GpuVisualizer {
   private composite!: Program;
   private bloom!: Program;
   private audioTexture!: WebGLTexture;
+  private echoes!: WebGLTexture;
+  private readonly signal = new SignalHistory();
   private previous!: WebGLTexture;
   private readonly samples = new Uint8Array(1024 * 2);
   private width = 0;
@@ -76,6 +85,18 @@ export class GpuVisualizer {
     }
     this.audioTexture = this.texture();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1024, 2, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, null);
+    this.echoes = this.texture();
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      this.signal.samples.length / 4,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      this.signal.samples,
+    );
     this.previous = this.texture();
     for (let i = 0; i < 2; i++) {
       const texture = this.texture(),
@@ -233,6 +254,11 @@ export class GpuVisualizer {
     return this.transition < 1;
   }
 
+  resetAudio() {
+    this.signal.samples.fill(0);
+    this.historyReady = false;
+  }
+
   draw(delta: number, f: AudioFeatures, reduced: boolean, intensity = 1, animate = true) {
     const gl = this.gl,
       dt = Math.min(0.1, Math.max(0, delta));
@@ -250,6 +276,21 @@ export class GpuVisualizer {
     gl.uniform2f(this.uniform(this.scene, 'resolution'), this.width, this.height);
     gl.uniform1i(this.uniform(this.scene, 'mode'), this.mode);
     const moving = animate && !reduced && f.energy > 0.006;
+    if (moving) this.signal.update(dt, f);
+    this.bind(this.scene, 'echoes', this.echoes, 2);
+    const samples = this.signal.samples;
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      samples.length / 4,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      samples,
+    );
+    const preset = VISUALIZER_PRESETS[this.mode];
     const values = {
       time: this.motion.time,
       morph: this.motion.morph,
@@ -274,17 +315,8 @@ export class GpuVisualizer {
       sustain: f.sustain,
       intensity,
       persistence:
-        moving && this.historyReady && (this.mode < 12 || this.mode >= 15)
-          ? Math.exp(
-              -dt /
-                (this.mode === 15
-                  ? 0.17
-                  : this.mode === 16
-                    ? 0.055
-                    : this.mode === 17
-                      ? 0.1
-                      : 0.16),
-            )
+        moving && this.historyReady && preset.family !== 'essentials'
+          ? Math.exp(-dt / (trailSeconds[preset.id] ?? 0.16))
           : 0,
       drift: moving ? dt : 0,
     };

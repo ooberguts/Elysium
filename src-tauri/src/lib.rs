@@ -135,6 +135,7 @@ pub fn run() {
             commands::set_artist_artwork,
             commands::restore_tags,
             commands::prepare_playback,
+            commands::music_bytes,
             commands::cancel_conversion,
             commands::create_playlist,
             commands::update_playlist,

@@ -10,6 +10,7 @@ export const VISUALIZER_FAMILIES = [
 export type VisualizerFamily = (typeof VISUALIZER_FAMILIES)[number]['id'];
 export type VisualizerQuality = 'balanced' | 'high';
 export type VisualizerStyle =
+  | 'iris'
   | 'current'
   | 'garden'
   | 'aurora'
@@ -64,7 +65,7 @@ export const VISUALIZER_PRESETS: readonly VisualizerPreset[] = [
     id: 'ribbons',
     family: 'itunes',
     name: 'Classic Light Ribbons',
-    description: 'Flowing rainbow ribbons, straight out of the CD era.',
+    description: 'Fine strands of light weave together and fan out as the melody rises.',
     hue: 325,
   },
   {
@@ -113,7 +114,7 @@ export const VISUALIZER_PRESETS: readonly VisualizerPreset[] = [
     id: 'tunnel',
     family: 'xbox360',
     name: 'Infinity Tunnel',
-    description: 'A psychedelic flight through rippling walls of neon light.',
+    description: 'Fly through a twisting tunnel as each drum hit ripples down the walls.',
     hue: 225,
   },
   {
@@ -148,25 +149,29 @@ export const VISUALIZER_PRESETS: readonly VisualizerPreset[] = [
     id: 'current',
     family: 'signature',
     name: 'Chromatic Current',
-    description:
-      'Iridescent liquid folds into flowing rivers of color. Bass moves the current; percussion leaves luminous traces.',
+    description: 'Bass stirs rivers of color. High notes leave bright veins in the current.',
     hue: 185,
   },
   {
     id: 'garden',
     family: 'signature',
     name: 'Fractal Sanctuary',
-    description:
-      'A living Julia fractal: branching filaments unfurl, curl, and transform with the music.',
+    description: 'Branching fractals unfurl into spirals with each new phrase.',
     hue: 285,
   },
   {
     id: 'aurora',
     family: 'signature',
     name: 'Aurora Cathedral',
-    description:
-      'Immense silk curtains of light breathe and intertwine. Melodies shape the folds; high notes ignite their edges.',
+    description: 'Melodies fold curtains of light. High notes illuminate their edges.',
     hue: 165,
+  },
+  {
+    id: 'iris',
+    family: 'signature',
+    name: 'Echo Iris',
+    description: 'Each beat sends a ripple through a spiraling flower of light.',
+    hue: 265,
   },
 ];
 
@@ -178,6 +183,7 @@ export function getVisualizer(id: string | undefined): VisualizerPreset {
   );
 }
 export function stepVisualizer(id: string, direction: number): VisualizerPreset {
+  if (id === 'album-art') return getVisualizer(direction > 0 ? 'iris' : DEFAULT_VISUALIZER);
   const index = VISUALIZER_PRESETS.indexOf(getVisualizer(id));
   return VISUALIZER_PRESETS[
     (index + (Math.trunc(direction) % VISUALIZER_PRESETS.length) + VISUALIZER_PRESETS.length) %

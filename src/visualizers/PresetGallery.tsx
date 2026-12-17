@@ -7,10 +7,16 @@ import { GpuVisualizer } from './gpu';
 import { VisualizerRenderer } from './renderer';
 
 const previews = new Map<string, string>();
+const featured = ['iris', 'ribbons', 'tunnel', 'current', 'garden', 'aurora'];
+const rank = (id: string) => {
+  const index = featured.indexOf(id);
+  return index < 0 ? featured.length : index;
+};
+const presets = [...VISUALIZER_PRESETS].sort((a, b) => rank(a.id) - rank(b.id));
 
 /** One disposable renderer generates accurate thumbnails, never a grid of live contexts. */
-function renderPreviews() {
-  if (previews.size) return;
+function* renderPreviews() {
+  if (previews.size === presets.length) return;
   let canvas = document.createElement('canvas');
   canvas.width = 360;
   canvas.height = 210;
@@ -36,13 +42,15 @@ function renderPreviews() {
   for (let i = 0; i < 1024; i++) f.wave[i] = Math.sin(i * 0.05) * 0.3 + Math.sin(i * 0.13) * 0.12;
   try {
     gpu?.resize(360, 210);
-    for (const preset of VISUALIZER_PRESETS) {
+    for (const preset of presets) {
+      if (previews.has(preset.id)) continue;
       if (gpu) {
         gpu.setPreset(preset, true);
         gpu.draw(0, f, true);
       } else if (ctx)
         new VisualizerRenderer(ctx, preset, 'balanced').draw(360, 210, 0, f, true, true, '#75cabb');
       previews.set(preset.id, canvas.toDataURL('image/webp', 0.85));
+      yield;
     }
   } finally {
     gpu?.dispose(true);
@@ -60,31 +68,36 @@ export function PresetGallery({
 }) {
   const [family, setFamily] = useState('all');
   const [query, setQuery] = useState('');
-  const [ready, setReady] = useState(previews.size > 0);
+  const [rendered, setRendered] = useState(previews.size);
   useEffect(() => {
-    renderPreviews();
-    setReady(true);
+    // Yield between thumbnails so opening the gallery doesn't block playback controls.
+    const job = renderPreviews();
+    const draw = () => {
+      if (!job.next().done) {
+        setRendered(previews.size);
+        frame = requestAnimationFrame(draw);
+      }
+    };
+    let frame = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(frame);
+      job.return();
+    };
   }, []);
-  const matches = [...VISUALIZER_PRESETS]
-    .sort((a, b) => Number(b.family === 'signature') - Number(a.family === 'signature'))
-    .filter(
-      (p) =>
-        (family === 'all' || p.family === family) &&
-        `${p.name} ${p.description}`.toLowerCase().includes(query.toLowerCase()),
-    );
+  const matches = presets.filter(
+    (p) =>
+      (family === 'all' || p.family === family) &&
+      `${p.name} ${p.description}`.toLowerCase().includes(query.trim().toLowerCase()),
+  );
   return (
-    <Modal title="Find your atmosphere" close={close} wide>
+    <Modal title="Atmospheres" close={close} wide>
       <div className="preset-gallery">
-        <p className="gallery-intro">
-          {VISUALIZER_PRESETS.length} worlds, shaped by your music. Try the living worlds for fluid
-          color, evolving fractals, and luminous silk.
-        </p>
         <div className="gallery-tools">
           <label className="gallery-search">
             <Search size={16} />
             <input
               aria-label="Search visualizers"
-              placeholder="Search atmospheres…"
+              placeholder={`Search ${presets.length} visualizers…`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -102,7 +115,7 @@ export function PresetGallery({
             ))}
           </select>
         </div>
-        <div className="preset-grid">
+        <div className="preset-grid" aria-busy={rendered < presets.length}>
           {matches.map((p) => (
             <button
               key={p.id}
@@ -114,7 +127,7 @@ export function PresetGallery({
               }}
             >
               <div className="preset-preview">
-                {ready && <img src={previews.get(p.id)} alt="" />}
+                {previews.has(p.id) && <img src={previews.get(p.id)} alt="" />}
                 {current === p.id && (
                   <span className="preset-selected">
                     <Check size={12} />
@@ -145,7 +158,7 @@ export function PresetGallery({
           </div>
         )}
         <p className="gallery-footnote">
-          Original Elysium scenes · Previews show an illustrative audio signal
+          Previews use a sample signal. Choose a scene to see it respond to your music.
         </p>
       </div>
     </Modal>

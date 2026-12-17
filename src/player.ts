@@ -3,6 +3,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { mediaUrl, native } from './bridge';
 import { isAudio, nextIndex, shuffled } from './domain';
 import { checkpoint, resumePosition } from './listening';
+import { MusicBuffer } from './MusicBuffer';
 import type { MediaItem, PlayerState } from './types';
 
 const initial: PlayerState = {
@@ -43,7 +44,11 @@ export function usePlayer(
     generation = useRef(0),
     prepared = useRef(false),
     startAt = useRef<number | null>(null);
-  const loadedMedia = useRef<{ item: MediaItem; media: HTMLMediaElement } | null>(null);
+  const [music] = useState(() => new MusicBuffer());
+  const audioRevision = useRef(0);
+  const loadedMedia = useRef<{ item: MediaItem; media: HTMLMediaElement | MusicBuffer } | null>(
+    null,
+  );
   const writes = useRef<Promise<unknown>>(Promise.resolve());
   const stateRef = useRef(state),
     itemsRef = useRef(items),
@@ -55,14 +60,19 @@ export function usePlayer(
   const current = items.find((i) => i.id === state.currentId);
   currentRef.current = current;
   const element = useCallback(
-    () => (currentRef.current && isAudio(currentRef.current) ? audio.current : video.current),
-    [],
+    () =>
+      loadedMedia.current?.media === music
+        ? music
+        : currentRef.current && isAudio(currentRef.current)
+          ? audio.current
+          : video.current,
+    [music],
   );
 
   const enableAudio = useCallback(async () => {
     try {
       if (!graph.current) {
-        const context = new AudioContext(),
+        const context = new AudioContext({ latencyHint: 'interactive' }),
           analyser = context.createAnalyser();
         analyser.fftSize = 2048;
         // The visualizer owns attack/release and phrase envelopes; preserve transients here.
@@ -103,12 +113,13 @@ export function usePlayer(
     }
   }, [eq]);
   useEffect(() => {
+    music.setVolume(state.volume, state.muted);
     for (const media of [audio.current, video.current])
       if (media) {
         media.volume = state.volume;
         media.muted = state.muted;
       }
-  }, [state.volume, state.muted, state.currentId]);
+  }, [state.volume, state.muted, state.currentId, music]);
 
   const persistProgress = useCallback(
     async (completed = false, forceCount = false) => {
@@ -153,6 +164,7 @@ export function usePlayer(
   useEffect(() => {
     const item = itemsRef.current.find((i) => i.id === state.currentId);
     const token = ++generation.current;
+    audioRevision.current++;
     loadedMedia.current = null;
     for (const media of [audio.current, video.current]) {
       media?.pause();
@@ -229,14 +241,18 @@ export function usePlayer(
     void load();
     return () => {
       media.removeEventListener('loadedmetadata', start);
+      loadedMedia.current = null;
+      music.clear();
     };
-  }, [state.currentId, state.index, current?.path]);
+  }, [state.currentId, state.index, current?.path, music]);
 
   useEffect(() => {
-    const tick = () => {
+    const tick = (event: Event) => {
       const media = element();
       if (
         !media ||
+        media !== event.target ||
+        media.seeking ||
         !currentRef.current ||
         loadedMedia.current?.media !== media ||
         loadedMedia.current.item.id !== currentRef.current.id
@@ -256,9 +272,20 @@ export function usePlayer(
         void persistProgress();
       }
     };
-    const onPlay = () => {
+    const onPlay = (event: Event) => {
+      if (event.target !== element()) return;
       set((s) => ({ ...s, playing: true }));
-      void enableAudio();
+      void enableAudio().then(() => {
+        const active = loadedMedia.current;
+        if (
+          active &&
+          active.media === audio.current &&
+          graph.current &&
+          !prepared.current &&
+          active.media.playbackRate === 1
+        )
+          music.warm(active.item, active.media.duration, graph.current.low);
+      });
     };
     const onPause = (event: Event) => {
       const active = element();
@@ -270,11 +297,12 @@ export function usePlayer(
         active.paused &&
         !active.ended
       ) {
-        set((s) => ({ ...s, playing: false }));
+        set((s) => ({ ...s, playing: false, position: active.currentTime }));
         void persistProgress();
       }
     };
-    const ended = async () => {
+    const ended = async (event: Event) => {
+      if (event.target !== loadedMedia.current?.media) return;
       const token = generation.current;
       await persistProgress(true, true);
       if (token !== generation.current) return;
@@ -295,7 +323,8 @@ export function usePlayer(
       const item = currentRef.current,
         media = element(),
         token = generation.current;
-      if (!item || !media || !media.error || media.error.code === 1) return;
+      if (!item || !media || media instanceof MusicBuffer || !media.error || media.error.code === 1)
+        return;
       if (prepared.current || item.serverId) {
         setError(
           item.serverId
@@ -328,7 +357,7 @@ export function usePlayer(
         if (token === generation.current) setPreparing(false);
       }
     };
-    for (const media of [audio.current, video.current]) {
+    for (const media of [audio.current, video.current, music]) {
       media?.addEventListener('timeupdate', tick);
       media?.addEventListener('play', onPlay);
       media?.addEventListener('pause', onPause);
@@ -336,7 +365,7 @@ export function usePlayer(
       media?.addEventListener('error', failed);
     }
     return () => {
-      for (const media of [audio.current, video.current]) {
+      for (const media of [audio.current, video.current, music]) {
         media?.removeEventListener('timeupdate', tick);
         media?.removeEventListener('play', onPlay);
         media?.removeEventListener('pause', onPause);
@@ -344,7 +373,7 @@ export function usePlayer(
         media?.removeEventListener('error', failed);
       }
     };
-  }, [element, enableAudio, persistProgress]);
+  }, [element, enableAudio, persistProgress, music]);
 
   useEffect(() => {
     const save = () => {
@@ -402,6 +431,7 @@ export function usePlayer(
       const s = stateRef.current,
         media = element();
       if (direction < 0 && (media?.currentTime || 0) > 3) {
+        audioRevision.current++;
         if (media) media.currentTime = 0;
         return;
       }
@@ -413,12 +443,37 @@ export function usePlayer(
   );
   const seek = useCallback(
     (position: number, { preview = false }: { preview?: boolean } = {}) => {
-      const media = element();
+      let media = element();
       if (media && Number.isFinite(position)) {
-        media.currentTime = Math.max(
+        const target = Math.max(
           0,
           Math.min(position, Number.isFinite(media.duration) ? media.duration : position),
         );
+        const active = loadedMedia.current;
+        if (Math.abs(target - media.currentTime) > 0.5) audioRevision.current++;
+        if (
+          active?.media === media &&
+          media === audio.current &&
+          !media.paused &&
+          media.playbackRate === 1 &&
+          music.readyState &&
+          target < music.duration - 0.1 &&
+          graph.current?.context.state === 'running'
+        ) {
+          music.setVolume(media.volume, media.muted);
+          music.currentTime = target;
+          active.media = music;
+          media.pause();
+          const original = media;
+          void music.play().catch(() => {
+            if (loadedMedia.current !== active) return;
+            active.media = original;
+            music.clear();
+            original.currentTime = target;
+            void original.play().catch(() => set((s) => ({ ...s, playing: false })));
+          });
+          media = music;
+        } else media.currentTime = target;
         const time = media.currentTime;
         lastSave.current = time;
         if (preview) return;
@@ -426,8 +481,15 @@ export function usePlayer(
         set((s) => ({ ...s, position: time }));
       }
     },
-    [element, persistProgress],
+    [element, persistProgress, music],
   );
+  const finishScrub = useCallback(() => {
+    const media = element();
+    if (!media) return;
+    const position = media.currentTime;
+    set((s) => ({ ...s, position }));
+    void persistProgress();
+  }, [element, persistProgress]);
   const enqueue = useCallback(
     (id: string, next = false) => {
       set((s) => {
@@ -550,6 +612,7 @@ export function usePlayer(
     audio,
     video,
     graph,
+    audioRevision,
     preparing,
     error,
     eq,
@@ -560,6 +623,7 @@ export function usePlayer(
     pause,
     go,
     seek,
+    finishScrub,
     enqueue,
     toggleShuffle,
     restore,

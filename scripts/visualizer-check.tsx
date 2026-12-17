@@ -76,7 +76,7 @@ function validate() {
       `${preset.name}: music changes geometry at fixed time (${Math.round(change * 100)}%)`,
     );
   }
-  for (const id of ['current', 'garden', 'aurora']) {
+  for (const id of ['iris', 'ribbons', 'tunnel', 'current', 'garden', 'aurora']) {
     gpu.setPreset(getVisualizer(id), true);
     const base = {
       ...f,
@@ -119,7 +119,7 @@ function validate() {
   const low = read();
   gpu.draw(0, f, true, 1.5);
   check(difference(low, read()) > 10000, 'Intensity changes the rendered light');
-  for (const id of ['prism', 'bloom', 'current', 'garden', 'aurora']) {
+  for (const id of ['iris', 'ribbons', 'tunnel', 'prism', 'bloom', 'current', 'garden', 'aurora']) {
     gpu.setPreset(getVisualizer(id), true);
     gpu.draw(0, f, false, 1, false);
     const before = read();

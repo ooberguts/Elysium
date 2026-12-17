@@ -37,3 +37,30 @@ export class ShowClock {
     return false;
   }
 }
+
+// Two seconds of envelopes at 60 Hz, newest at the left. Each texel holds
+// low, mid and high energy plus a separate percussion accent.
+export class SignalHistory {
+  readonly samples = new Uint8Array(120 * 4);
+  private phase = 0;
+
+  update(dt: number, f: AudioFeatures) {
+    this.phase += Math.min(0.1, Math.max(0, dt)) * 60;
+    const count = Math.floor(this.phase);
+    this.phase -= count;
+    if (!count) return;
+    const data = this.samples;
+    data.copyWithin(count * 4, 0, data.length - count * 4);
+    // Interpolate across a slow frame to keep moving ridges continuous.
+    for (let i = 0; i < count; i++) {
+      const a = i / count;
+      const write = (channel: number, value: number) => {
+        data[i * 4 + channel] = Math.round(a * data[count * 4 + channel] + (1 - a) * value * 255);
+      };
+      write(0, f.bass * 0.65 + f.bassHit * 0.35);
+      write(1, f.mid * 0.7 + f.midHit * 0.3);
+      write(2, f.treble * 0.65 + f.trebleHit * 0.35);
+      write(3, Math.max(f.beat, f.trebleHit));
+    }
+  }
+}

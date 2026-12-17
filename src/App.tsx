@@ -105,7 +105,6 @@ import {
   getVisualizer,
   stepVisualizer,
   randomVisualizer,
-  VISUALIZER_FAMILIES,
   type VisualizerQuality,
 } from './visualizers/catalog';
 import {
@@ -157,6 +156,10 @@ const subtitles: Record<string, string> = {
   favorites: 'Keep the good ones close.',
   recent: 'The newest additions to your collection.',
 };
+
+function formatCount(n: number, singular: string, plural = singular + 's') {
+  return `${n.toLocaleString()} ${n === 1 ? singular : plural}`;
+}
 
 export default function App() {
   const updates = useUpdates();
@@ -395,6 +398,7 @@ export default function App() {
       )
     : current;
   const visualArtworkItem = albumArtworkItem(visualCurrentItem, allItems);
+  const lightShow = getVisualizer(visualMode === 'album-art' ? 'iris' : visualMode);
   const visualActive = broadcast.active
     ? broadcast.running
     : visualExternal
@@ -1532,7 +1536,7 @@ export default function App() {
             >
               <AudioLines size={17} />
               <span>Visualizer</span>
-              <span className="nav-new">LIVE</span>
+              {visualActive && visualMode !== 'album-art' && <span className="nav-new">LIVE</span>}
             </button>
           </div>
           <div className="sidebar-group playlist-nav">
@@ -1714,14 +1718,16 @@ export default function App() {
 
           <div className={`music-stage ${musicStage ? 'shown' : ''}`}>
             <div className="stage-top">
-              <button
-                onClick={() => {
-                  setNowPlaying(false);
-                  setTheater(false);
-                }}
-              >
-                <ArrowLeft size={16} /> Library
-              </button>
+              {theater && (
+                <button
+                  onClick={() => {
+                    setNowPlaying(false);
+                    setTheater(false);
+                  }}
+                >
+                  <ArrowLeft size={16} /> Library
+                </button>
+              )}
               <button
                 className="stage-source"
                 onClick={() =>
@@ -1737,13 +1743,12 @@ export default function App() {
                 <ChevronDown size={12} />
               </button>
               <div className="stage-actions">
-                <InterfaceModeToggle
-                  touch={touchMode}
-                  toggle={() => setTouchMode((value) => !value)}
-                />
-                <button onClick={() => setVisualGallery(true)}>
-                  <Grid2X2 size={15} /> Atmospheres
-                </button>
+                {theater && (
+                  <InterfaceModeToggle
+                    touch={touchMode}
+                    toggle={() => setTouchMode((value) => !value)}
+                  />
+                )}
                 <button
                   aria-pressed={theater}
                   title="Theater view (T)"
@@ -1790,20 +1795,16 @@ export default function App() {
             )}
             {visualMode !== 'album-art' && (
               <div className="visualizer-identity">
-                <span>
-                  {
-                    VISUALIZER_FAMILIES.find((f) => f.id === getVisualizer(visualMode).family)
-                      ?.label
-                  }
-                </span>
                 <strong>{getVisualizer(visualMode).name}</strong>
                 <small>
                   <i className={visualActive ? 'live-dot' : ''} />
                   {visualActive
                     ? !broadcast.active && visualExternal && capture.level < 0.005
-                      ? 'LISTENING FOR MUSIC'
-                      : 'REACTING TO YOUR MUSIC'
-                    : 'PAUSED'}
+                      ? 'Listening for music'
+                      : visualAuto && !visualReduced
+                        ? 'Auto show'
+                        : 'Live'
+                    : 'Paused'}
                 </small>
               </div>
             )}
@@ -2145,8 +2146,12 @@ export default function App() {
                       <br />A little less noise.
                     </h1>
                     <p>
-                      {allItems.filter((i) => i.kind === 'music').length} songs.{' '}
-                      {allItems.filter((i) => i.kind !== 'music').length} stories. All yours.
+                      {formatCount(allItems.filter((i) => i.kind === 'music').length, 'song')} ·{' '}
+                      {formatCount(
+                        allItems.filter((i) => i.kind !== 'music').length,
+                        'book or video',
+                        'books and videos',
+                      )}
                     </p>
                     <button className="primary" onClick={() => navigate('music')}>
                       <Music2 size={16} />
@@ -2174,7 +2179,8 @@ export default function App() {
                     onClick={() => {
                       setVisualExternal(false);
                       setVisualizerOnly(true);
-                      if (current?.kind !== 'music') {
+                      setVisualMode(lightShow.id);
+                      if (!broadcast.active && current?.kind !== 'music') {
                         const music = allItems.filter((i) => i.kind === 'music' && i.available);
                         if (music[0]) play(music[0], music);
                       } else if (!broadcast.active && !playback.playing) void player.toggle();
@@ -2185,11 +2191,8 @@ export default function App() {
                       <Sparkles size={24} />
                     </span>
                     <span>
-                      <small>MADE FOR LISTENING</small>
-                      <strong>Give your music a whole new dimension.</strong>
-                      <span>
-                        Explore {VISUALIZER_PRESETS.length} immersive, audio-reactive atmospheres.
-                      </span>
+                      <strong>{lightShow.name}</strong>
+                      <span>{lightShow.description}</span>
                     </span>
                     <span className="light-show-cta">
                       Enter the light show <ChevronRight size={16} />
@@ -2714,7 +2717,7 @@ export default function App() {
             <>
               <span className="connection-dot online" />
               {allItems.length
-                ? `${allItems.length} media items · ${library.sources.filter((s) => s.online).length} connected folders`
+                ? `${formatCount(allItems.length, 'media item')} · ${formatCount(library.sources.filter((s) => s.online).length, 'connected folder')}`
                 : 'Ready for your collection'}
             </>
           )}
@@ -2899,13 +2902,19 @@ export default function App() {
                 </div>
               )}
             </div>
-            <div className="footer-visual">
-              {visualMode === 'album-art' ? (
-                <Artwork item={visualArtworkItem} />
-              ) : (
-                <Visualizer player={player} active={!mini && !nowPlaying} mode={visualMode} />
-              )}
-            </div>
+            {!nowPlaying && !mini && visualMode !== 'album-art' && (
+              <button
+                className="footer-visual"
+                aria-label={`Open ${getVisualizer(visualMode).name}`}
+                title={getVisualizer(visualMode).name}
+                onClick={() => {
+                  setVisualizerOnly(true);
+                  setNowPlaying(true);
+                }}
+              >
+                <Visualizer player={player} mode={visualMode} reducedMotion={visualReduced} />
+              </button>
+            )}
             <div className="footer-tools">
               {volumeControls}
               <div className="footer-actions">
@@ -3034,9 +3043,10 @@ export default function App() {
                 className="gallery-button"
                 onClick={() => setVisualGallery(true)}
                 title="Browse atmospheres"
+                aria-label="Atmospheres"
               >
                 <Grid2X2 size={14} />
-                <span>Browse</span>
+                <span>Atmospheres</span>
               </button>
               <div className="preset-stepper">
                 <button
@@ -3137,7 +3147,12 @@ export default function App() {
       )}
       {mini && (
         <div className="mini-seek">
-          <PlaybackSeek key={current?.id} player={player} label="Mini player playback position" />
+          <PlaybackSeek
+            key={current?.id}
+            mini
+            player={player}
+            label="Mini player playback position"
+          />
           <button
             className="icon-button"
             aria-label={pinned ? 'Unpin mini player' : 'Pin mini player'}

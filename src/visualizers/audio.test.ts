@@ -120,16 +120,19 @@ describe('music analysis', () => {
 });
 
 describe('visualizer library', () => {
-  it('provides three unique effects for each requested era, and preserves existing saved modes', () => {
-    expect(new Set(VISUALIZER_PRESETS.map((p) => p.id)).size).toBe(18);
+  it('keeps three scenes for every classic collection and four original living worlds', () => {
+    expect(new Set(VISUALIZER_PRESETS.map((p) => p.id)).size).toBe(19);
     for (const family of VISUALIZER_FAMILIES)
-      expect(VISUALIZER_PRESETS.filter((p) => p.family === family.id)).toHaveLength(3);
+      expect(VISUALIZER_PRESETS.filter((p) => p.family === family.id)).toHaveLength(
+        family.id === 'signature' ? 4 : 3,
+      );
     for (const old of ['spectrum', 'waveform', 'ambient']) expect(getVisualizer(old).id).toBe(old);
     expect(getVisualizer('removed-mode').id).toBe('current');
   });
   it('wraps preset navigation and never randomly selects the currently displayed preset', () => {
     const first = VISUALIZER_PRESETS[0],
       last = VISUALIZER_PRESETS.at(-1)!;
+    expect(stepVisualizer('album-art', 1).id).toBe('iris');
     expect(stepVisualizer(first.id, -1)).toBe(last);
     expect(stepVisualizer(last.id, 1)).toBe(first);
     for (const p of VISUALIZER_PRESETS) {

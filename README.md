@@ -27,7 +27,7 @@ The app never moves or deletes your source media. Compatibility conversion creat
 - Local files, external drives, mounted network folders, incremental rescans, scan cancellation, offline retention, and source rebinding.
 - Music and video playback, seek, speed, shuffle, repeat, persistent queue, resume checkpoints, and basic OS Media Session integration.
 - A compact always-on-top player that keeps the same playback session alive when the window changes size.
-- Eighteen audio-reactive GPU scenes, including ray-marched 3D forms, a perspective tunnel, luminous ribbons, star fields, and audio instruments. Includes bloom, feedback trails, preset dissolves, a searchable visual gallery, theater view, intensity, previous/next/random, music-aware Auto show, and 30/60 fps targets.
+- Nineteen audio-reactive GPU scenes, including ray-marched 3D forms, a perspective tunnel, luminous ribbons, star fields, and audio instruments. Includes bloom, feedback trails, preset dissolves, a searchable visual gallery, theater view, intensity, previous/next/random, music-aware Auto show, and 30/60 fps targets.
 - Standalone visualizer with native system-output and input-device capture. Music playing in Chrome, YouTube Music, or another app can drive the show without a library track.
 - LAN broadcast from the media controls, with automatic discovery, direct-address joining, room invitations, synchronized seek, and independent room volume/output.
 - Static and smart playlists with custom images, drag-to-playlist, drag to reorder, right-click editing and deletion, M3U/M3U8 import, and M3U8 export.
@@ -38,6 +38,12 @@ The app never moves or deletes your source media. Compatibility conversion creat
 - Local movie/episode NFO reading and export, custom cover artwork with generated still-frame fallback, and UTF-8 SRT/WebVTT subtitles.
 - Jellyfin sign-in, up to 5,000 audio/movie/episode items per connection, authenticated direct-play streaming, and progress reporting. Tokens remain in native process memory and sign-out clears the session.
 - JSON library backup and merge restore.
+
+## Seeking through a song
+
+Hover over the timeline to preview a time. Click or drag to hear that part of the song. In the mini player, the elapsed time doubles as the preview. Releasing the slider saves the position.
+
+Playback starts straight away. Elysium tries to decode the current library song in the background so a jump can start directly from memory. This works at normal speed for supported songs up to six minutes and 24 MiB, with a 144 MiB limit on the retained audio buffer. Changing tracks releases the buffer. Longer songs, streams, audiobooks, videos and files that cannot be buffered keep using the regular media player. LAN broadcasts keep their shared clock.
 
 ## Ratings and organizing your music
 
@@ -76,7 +82,7 @@ Video needs a current WebView with Media Source Extensions and H.264 support; en
 
 ## Retro visualizers
 
-Open **Visualizer** in the sidebar, even with an empty library. Album artwork is the default; a chosen visualizer remains selected as songs change. Choose **Atmospheres** to browse actual render previews, or use the preset picker, arrows, and random button below the stage. **Theater** fills the window; controls fade after three idle seconds and return on pointer movement or keyboard input. Start with **Chromatic Current** for flowing iridescent color, **Fractal Sanctuary** for continuously changing Julia branches, or **Aurora Cathedral** for layered silk curtains. **Prismatic Alchemy** and **Cosmic Bloom** also have evolving organic forms. **Auto show** waits 45–80 seconds and changes scenes on a musical accent or quiet passage, excluding meters and avoiding immediate repeats. **Intensity** adjusts the light output. Left/right arrow keys change presets, **T** toggles theater, and **Escape** returns to the library. Space controls Elysium playback or stops device listening when external audio is selected.
+Open **Visualizer** in the sidebar, even with an empty library. Album artwork is the default; a chosen visualizer remains selected as songs change. Choose **Atmospheres** to browse actual render previews, or use the preset picker, arrows, and random button below the stage. **Theater** fills the window; controls fade after three idle seconds and return on pointer movement or keyboard input. Try **Echo Iris** to see each beat ripple outward, **Classic Light Ribbons** for interwoven strands, or **Infinity Tunnel** for waves of light down a twisting passage. The home screen’s **Enter the light show** button opens Echo Iris when album artwork is selected. Choose **Chromatic Current** for flowing iridescent color, **Fractal Sanctuary** for continuously changing Julia branches, or **Aurora Cathedral** for layered silk curtains. **Prismatic Alchemy** and **Cosmic Bloom** also have evolving organic forms. **Auto show** waits 45–80 seconds and changes scenes on a musical accent or quiet passage, excluding meters and avoiding immediate repeats. **Intensity** adjusts the light output. Left/right arrow keys change presets, **T** toggles theater, and **Escape** returns to the library. Space controls Elysium playback or stops device listening when external audio is selected.
 
 To visualize YouTube Music or another app:
 
@@ -89,14 +95,14 @@ The same picker lists microphones, audio interfaces, and installed loopback inpu
 
 Elysium pauses its own player when starting device capture. Captured samples are analyzed in a bounded memory buffer and are never saved, sent over the network, or monitored back through the speakers. Capture stops when leaving the visualizer, entering the mini-player, switching back to the player source, or closing the window. Capture does not resume automatically on app launch. Unplugged devices report an error and require an explicit reconnect.
 
-| Collection                    | Effects                                                |
-| ----------------------------- | ------------------------------------------------------ |
-| Elysium living worlds         | Chromatic Current, Fractal Sanctuary, Aurora Cathedral |
-| Windows Media Player inspired | Prismatic Alchemy, Spectral Ocean, Dot Plane           |
-| iTunes inspired               | Classic Light Ribbons, Celestial Orbits, Stardust      |
-| Original Xbox inspired        | Emerald Reactor, Liquid Chamber, Verdant Matrix        |
-| Xbox 360 inspired             | Neon Continuum, Infinity Tunnel, Cosmic Bloom          |
-| Elysium essentials            | Spectrum, Oscilloscope, Ambient Glow                   |
+| Collection                    | Effects                                                           |
+| ----------------------------- | ----------------------------------------------------------------- |
+| Elysium living worlds         | Echo Iris, Chromatic Current, Fractal Sanctuary, Aurora Cathedral |
+| Windows Media Player inspired | Prismatic Alchemy, Spectral Ocean, Dot Plane                      |
+| iTunes inspired               | Classic Light Ribbons, Celestial Orbits, Stardust                 |
+| Original Xbox inspired        | Emerald Reactor, Liquid Chamber, Verdant Matrix                   |
+| Xbox 360 inspired             | Neon Continuum, Infinity Tunnel, Cosmic Bloom                     |
+| Elysium essentials            | Spectrum, Oscilloscope, Ambient Glow                              |
 
 The renderers use the selected audio source’s waveform, logarithmic frequency bands, fast and slow bass/mid/treble envelopes, spectral flux, and independent percussion attacks. The large stage uses bounded feedback textures, quarter-resolution bloom, tone mapping, and 1.8-second preset dissolves. [Research and rendering design](docs/VISUALIZER_DESIGN.md) explains the musical mappings and original shader techniques. A Canvas compatibility renderer handles unavailable or lost GPU contexts. Spatial animation freezes when paused and during silence. Hidden windows stop drawing; the full-stage renderer unmounts when leaving Now Playing or entering the mini-player. Balanced rendering targets 30 fps; Smooth targets 60 fps, subject to hardware and WebView performance. Both cap the backing resolution (0.9 megapixels at 30 fps, 1.8 megapixels at 60 fps). These are frame-rate targets, not a hardware performance guarantee.
 

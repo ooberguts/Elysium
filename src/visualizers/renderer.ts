@@ -49,7 +49,9 @@ export class VisualizerRenderer {
     if (!reduced && f.energy > 0.006) this.time += dt * (0.2 + f.energy * 0.9);
     const t = this.time;
     const style = this.preset.id;
-    const trails = ['prism', 'ribbons', 'celestial', 'stardust', 'neon', 'bloom'].includes(style);
+    const trails = ['iris', 'prism', 'ribbons', 'celestial', 'stardust', 'neon', 'bloom'].includes(
+      style,
+    );
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     if (large) {
@@ -110,6 +112,9 @@ export class VisualizerRenderer {
         break;
       case 'tunnel':
         this.tunnel(w, h, f, t);
+        break;
+      case 'iris':
+        this.iris(w, h, f, t);
         break;
       case 'bloom':
         this.bloom(w, h, f, t);
@@ -408,6 +413,25 @@ export class VisualizerRenderer {
       }
       ctx.closePath();
       this.stroke(205 + z * 120 + t * 13, 0.8 + z * 1.5, (1 - z) * 0.8);
+    }
+  }
+
+  private iris(w: number, h: number, f: AudioFeatures, t: number) {
+    const ctx = this.ctx;
+    const size = Math.min(w, h);
+    ctx.translate(w / 2, h / 2);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let layer = 0; layer < 28; layer++) {
+      const z = layer / 28;
+      ctx.beginPath();
+      for (let i = 0; i <= 256; i++) {
+        const a = (i / 256) * TAU;
+        const fold = Math.sin(7 * a + t + z * 5 + Math.sin(3 * a - t) * f.mid);
+        const r = size * (0.06 + z * 0.64) * (1 + fold * (0.24 + f.bass * 0.22) + f.bassHit * 0.09);
+        const angle = a + z * 1.5 + fold * 0.19 + t * 0.12;
+        ctx.lineTo(r * Math.cos(angle), r * Math.sin(angle));
+      }
+      this.stroke(182 + z * 185 + t * 9, 0.65 + f.trebleHit, 0.32 + f.energy * 0.45);
     }
   }
 

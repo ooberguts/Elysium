@@ -75,7 +75,8 @@ export function Visualizer({
     let gpu = large ? GpuVisualizer.create(element) : null;
     let fallback: VisualizerRenderer | null = null;
     let context: CanvasRenderingContext2D | null = null;
-    const reader = new AudioFeaturesReader();
+    let reader = new AudioFeaturesReader();
+    let source = latest.current.external?.frame ?? player.audioRevision.current;
     const show = new ShowClock();
     let previousPreset = '';
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -162,6 +163,14 @@ export function Visualizer({
         applyMode();
         const analyser = player.graph.current?.analyser;
         const feed = latest.current.external;
+        const nextSource = feed?.frame ?? player.audioRevision.current;
+        if (source !== nextSource) {
+          // Clear stale attacks after a seek without restarting the scene or its show clock.
+          source = nextSource;
+          reader = new AudioFeaturesReader();
+          gpu?.resetAudio();
+          fallback?.reset();
+        }
         if (feed) {
           const packet = feed.frame.current;
           if (packet && performance.now() - packet.receivedAt < 500 && feed.running)
@@ -233,7 +242,7 @@ export function Visualizer({
       gpu?.dispose(true);
       host.replaceChildren();
     };
-  }, [large, active, quality, player.graph]);
+  }, [large, active, quality, player.graph, player.audioRevision]);
 
   useEffect(() => {
     wake.current();

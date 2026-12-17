@@ -394,6 +394,68 @@ pub async fn restore_tags(id: String, store: State<'_, Arc<Store>>) -> Result<()
         .map_err(err)?
 }
 
+// Read by library ID within the same asset scope as normal playback.
+// Use binary IPC so a full song never goes through JSON or a base64 string.
+#[tauri::command]
+pub async fn music_bytes(
+    id: String,
+    app: tauri::AppHandle,
+    store: State<'_, Arc<Store>>,
+) -> Result<tauri::ipc::Response, String> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let item = store.item(&id)?;
+        if item.kind != "music"
+            || !item.available
+            || !app.asset_protocol_scope().is_allowed(&item.path)
+        {
+            return Err("Track is not available for buffering".into());
+        }
+        read_music_bytes(Path::new(&item.path)).map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(err)?
+}
+
+fn read_music_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    const LIMIT: u64 = 24 * 1024 * 1024;
+    if !matches!(
+        media::extension(path).as_str(),
+        "mp3" | "wav" | "wave" | "m4a" | "flac" | "aac"
+    ) {
+        return Err("Use streaming playback".into());
+    }
+    let file = std::fs::File::open(path).map_err(err)?;
+    let meta = file.metadata().map_err(err)?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > LIMIT {
+        return Err("Use streaming playback".into());
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    file.take(LIMIT + 1).read_to_end(&mut bytes).map_err(err)?;
+    if bytes.len() as u64 != meta.len() {
+        return Err("Track changed during read".into());
+    }
+    Ok(bytes)
+}
+
+#[test]
+fn fast_seek_reads_the_original_bytes_and_skips_large_or_unsupported_files() {
+    let folder = tempfile::tempdir().unwrap();
+    let song = folder.path().join("01 - Test.MP3");
+    let file = std::fs::File::create(&song).unwrap();
+    assert!(read_music_bytes(&song).is_err());
+    file.set_len(24 * 1024 * 1024 + 1).unwrap();
+    assert!(read_music_bytes(&song).is_err());
+    drop(file);
+    let sample = b"ID3\x04\x00\x00\xff\xfb";
+    std::fs::write(&song, sample).unwrap();
+    assert_eq!(read_music_bytes(&song).unwrap(), sample.as_slice());
+    let other = folder.path().join("movie.mp4");
+    std::fs::rename(&song, &other).unwrap();
+    assert!(read_music_bytes(&other).is_err());
+}
+
 #[tauri::command]
 pub async fn prepare_playback(
     id: String,

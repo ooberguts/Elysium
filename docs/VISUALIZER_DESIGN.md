@@ -1,6 +1,12 @@
 # Living worlds: audio visualizer design
 
-Research and implementation notes, November 16, 2026.
+## December 17, 2026
+
+**Echo Iris**, **Classic Light Ribbons** and **Infinity Tunnel** use two seconds of musical history. Each of the 120 samples stores four values for lows, mids, highs and percussion. The GPU reads older samples farther from the center, so a drum hit travels through the image. A short spatial filter smooths the geometry while preserving sharp accents in the light. Changing tracks or jumping more than half a second clears the old signal and feedback without restarting the scene.
+
+Echo Iris combines logarithmic spirals with seven folding petals. Classic Light Ribbons uses five overlapping sheets of fine strands. Infinity Tunnel carries the percussion down the walls. The gallery shows these first and renders one preview per frame. The Canvas fallback draws a simpler set of twisting loops for Echo Iris.
+
+## November 16, 2026
 
 The target is a full-screen, continuously changing performance with the organic character of classic desktop visualizers. A loudness-controlled animation is insufficient: percussion, sustained notes, changes of texture, and quiet passages need different visual consequences.
 

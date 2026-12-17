@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { AudioFeaturesReader } from './audio';
-import { MusicalMotion, ShowClock } from './motion';
+import { MusicalMotion, ShowClock, SignalHistory } from './motion';
 import { nextShowPreset } from './catalog';
 const features = () =>
   Object.assign(new AudioFeaturesReader().features, {
@@ -49,4 +49,24 @@ it('gives ambient music a bounded dwell and keeps the show away from meters or r
     expect(scene.family).not.toBe('essentials');
     expect(['current', 'garden']).not.toContain(scene.id);
   }
+});
+
+it.each([30, 60])('carries a kick across two seconds of history at %i fps', (fps) => {
+  const trace = new SignalHistory();
+  const f = features();
+  const buffer = trace.samples;
+  trace.update(1 / fps, { ...f, beat: 1, bassHit: 1 });
+  expect(buffer[0]).toBeGreaterThan(80);
+  expect(buffer[1]).toBe(0);
+  expect(buffer[3]).toBe(255);
+  trace.update(0, f);
+  expect(buffer[3]).toBe(255);
+  for (let i = 0; i < fps; i++) trace.update(1 / fps, f);
+  expect(buffer[3]).toBe(0);
+  expect(buffer[60 * 4 + 3]).toBe(255);
+  for (let i = 0; i < fps; i++) trace.update(1 / fps, f);
+  expect(buffer.includes(255)).toBe(false);
+  trace.update(1 / fps, f); // Flush the interpolated tail of the last sample.
+  expect(buffer.every((v) => v === 0)).toBe(true);
+  expect(buffer).toBe(trace.samples);
 });

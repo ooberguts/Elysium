@@ -11,6 +11,7 @@ varying vec2 uv;
 uniform vec2 resolution;
 uniform sampler2D audio;
 uniform sampler2D history;
+uniform sampler2D echoes;
 uniform float time, bass, mid, treble, energy, rms, beat, intensity, persistence, drift;
 uniform float bassSlow, midSlow, trebleSlow, bassHit, midHit, trebleHit, flux, centroid, sustain;
 uniform float morph, colorPhase, travel, turn, waveGain;
@@ -31,6 +32,14 @@ float fbm(vec2 p) {
 vec3 palette(float t) { return .52+.48*cos(TAU*(t+vec3(.0,.32,.64))); }
 float band(float x) { return texture2D(audio,vec2(clamp(x,.008,.992),.25)).r; }
 float wave(float x) { return texture2D(audio,vec2(clamp(x,.001,.999),.75)).r*2.-1.; }
+vec4 echoAt(float age) {
+  // Smooth the shape over adjacent samples, leaving a sharp leading edge on the light.
+  vec2 x=vec2(age,.5), d=vec2(1.42/120.,0.);
+  vec4 peak=texture2D(echoes,x);
+  vec4 shape=.28*peak+.24*(texture2D(echoes,x-d)+texture2D(echoes,x+d))
+             +.12*(texture2D(echoes,x-2.*d)+texture2D(echoes,x+2.*d));
+  return vec4(shape.rgb,peak.a);
+}
 float line(float d,float w) { return w/max(w,abs(d)); }
 float filament(float d,float w) { float v=line(d,w); return v*v; }
 vec3 stars(vec2 p,float t) {
@@ -43,29 +52,29 @@ vec3 stars(vec2 p,float t) {
   }
   return c;
 }
-vec3 ribbons(vec2 p,bool neon) {
+vec3 neonRibbons(vec2 p) {
   vec3 c=vec3(0); float t=time*.4;
   p*=rot(sin(t*.23)*.28 + beat*.06);
   p.y+=sin(p.x*2.-t*.4)*.16+sin(p.x*3.7+t*.3)*.1;
   p.x+=sin(p.y*4.+t*.3)*(.15+mid*.12);
   for(int i=0;i<9;i++) {
     float k=float(i), z=k/9., a=band(z);
-    float y=sin(p.x*(neon?2.4:1.35)+t+k*.27)*(.28+sin(t*.7+k*.13)*.22+rms*.32);
+    float y=sin(p.x*2.4+t+k*.27)*(.28+sin(t*.7+k*.13)*.22+rms*.32);
     y+=cos(p.x*2.1-t*.8+k*.21)*.13 + (z-.5)*(.35+bass*.35+rms*.4);
     y+=wave(fract(p.x*.16+.5))*.24*(.3+a);
     float d=p.y-y;
-    vec3 hue=neon?palette(z*.6+t*.035):palette(z*.4+.42+t*.028);
+    vec3 hue=palette(z*.6+t*.035);
     c+=hue*(filament(d,.0025+a*.003)*1.5+line(d,.025)*.11)*( .45+a*.85);
     // A folded sheet with a lit ridge and translucent edges, rather than a line.
     float width=.025+a*.055+rms*.04;
-    float sheet=exp(-pow(d/width,2.));
+    float sheet=exp(-d*d/(width*width));
     float fold=.3+.7*pow(.5+.5*sin(p.x*3.4+t+k*.7),3.);
     float normal=clamp(d/width,-1.,1.);
     float sheen=pow(max(0.,1.-abs(normal+.35)),8.);
     c+=hue*sheet*(.2+fold*.4)+vec3(.6,.8,1.)*sheen*sheet*.045;
     c+=hue*exp(-abs(d)*18.)*.045;
   }
-  if(neon) {
+  {
     vec2 q=p*rot(t*.13);
     for(int j=0;j<3;j++) {
       float k=float(j);
@@ -230,21 +239,24 @@ vec3 tunnel(vec2 p) {
   p+=vec2(sin(t*.3),cos(t*.27))*.035;
   float r=max(.025,length(p)), angle=atan(p.y,p.x);
   float depth=.48/r;
-  float z=depth-t+bass*.55+beat*.22;
+  vec4 echo=echoAt(r*1.08);
+  float z=depth-travel*2.1+bass*.24+echo.r*.35;
   float twist=angle+depth*.22+sin(z*.65+t)*(.12+bass*.18)+t*.16;
-  twist+=wave(fract(angle/TAU+.5))*(.2+bass*.25);
-  vec2 wall=vec2(twist*3.82,z*1.5);
+  twist+=wave(.5+.48*cos(angle))*(.04+bass*.06)+echo.g*.28;
+  vec2 wall=vec2(twist*24./TAU,z*1.5);
   wall+=vec2(sin(z*1.3+angle*3.),sin(twist*4.+t))*(.18+mid*.28);
   vec2 tile=abs(fract(wall)-.5);
   float rails=filament(tile.x,.012+treble*.014);
   float rings=filament(tile.y,.012+bass*.022+beat*.024);
   float cell=pow(max(0.,1.-length(tile)*1.5),5.);
-  vec3 hue=palette(z*.075+twist*.11+t*.05);
-  vec3 other=palette(z*.075+twist*.11+t*.05+.23);
+  vec3 hue=palette(z*.075+twist/TAU+t*.05);
+  vec3 other=palette(z*.075+twist/TAU+t*.05+.23);
   vec3 c=hue*(rails*.55+rings*.5+cell*(.12+rms*.2));
   c+=other*filament(sin(twist*6.+z*.75),.035)*(.15+treble*.4);
   float pulse=sin(z*2.8+angle*2.+bass*2.2+beat*.7);
   c+=palette(z*.09+t*.1)*filament(pulse,.025+bass*.04)*(.18+bass*.4);
+  float flash=echo.a*echo.a;
+  c+=mix(hue,vec3(.76,.87,1.),.36)*flash*(.12+rails*.62+rings*.64+cell*.44);
   c*=smoothstep(.02,.13,r)*(.65+exp(-r*1.8)*.4);
   c+=palette(t*.06+angle/TAU)*exp(-r*14.)*(.3+bass*.35);
   return c;
@@ -261,6 +273,73 @@ vec2 currentField(vec2 p) {
 vec3 jewel(float x) {
   vec3 base=.48+.47*cos(TAU*(x+vec3(.04,.29,.58)));
   return pow(max(base,vec3(0.)),vec3(1.45));
+}
+// Log-polar folds. Sampling the recorded envelopes by distance sends each
+// attack from the pupil to the outer filaments exactly once.
+vec3 iris(vec2 p) {
+  vec2 q=p*rot(turn*.25);
+  float r=max(length(q),.0005);
+  float a=atan(q.y,q.x);
+  vec4 e=echoAt(r*.98);
+  float depth=log(r*4.6)-.095*bass-.07*bassHit-.16*e.r;
+  float winding=.64+.32*sin(morph*.36)+midSlow*.22;
+  float theta=a+depth*winding+travel*.4+.12*sin(3.*a+morph+depth*2.)+.14*e.g;
+  float petals=sin(theta*7.+sin(depth*3.+morph)*(.8+mid*.65));
+  float curl=cos(theta*7.+depth*2.+morph*.65);
+  float lace=sin(theta*14.+petals*3.-depth*4.+morph);
+  float envelope=.5+.5*cos(3.*a+depth*2.-time*.21);
+  vec3 c=vec3(.002,.004,.016);
+  for(int i=0;i<4;i++) {
+    float k=float(i);
+    float u=depth+.33*petals+.19*curl+.095*lace+.085*sin(21.*theta+k+depth*6.);
+    u+=.15*sin(u*4.+k*1.8-morph)+k*.62-.36*sin(morph*.52);
+    float v=u*3.25+.7*sin(7.*theta+u*3.+k*.8)+k;
+    float d=sin(v);
+    float width=.075+.21*envelope+.12*e.g;
+    float silk=exp(-abs(d)/width);
+    float comb=.5+.5*cos(47.*d+4.*lace+k*2.);
+    float rim=filament(d,.024+.013*treble+.015*e.b+min(.10,2.8/(resolution.y*r)));
+    float tint=.125+colorPhase*.42+.14*depth+.095*k+.07*petals+.06*e.r;
+    vec3 dye=pow(jewel(tint),vec3(1.4));
+    float shade=.22+.78*pow(.5+.5*cos(v+curl*1.6+k),2.);
+    c+=dye*silk*shade*(.38+.92*comb*comb+.46*midHit);
+    c+=mix(dye,vec3(.86,.93,1.),.17)*rim*shade*(.44+trebleHit*.45+e.a*.75);
+    c+=jewel(tint+.27)*filament(d-.13*lace,.013)*(.1+e.b*.4);
+  }
+  c*=smoothstep(.015,.115,r)*(1.-.52*smoothstep(.46,1.12,r));
+  c+=jewel(.18+colorPhase+depth*.12)*e.a*e.a*(.07+.23*envelope);
+  c+=vec3(.44,.76,1.)*exp(-r*32.)*(.32+bassHit);
+  return c;
+}
+
+// Continuous sheets of fine light. Earlier notes pull the ends outward,
+// while the current note pinches or opens the crossing in the middle.
+vec3 silk(vec2 p) {
+  float t=morph;
+  vec2 q=p*rot(turn*.34+.23*sin(t*.41));
+  vec4 e=echoAt(abs(q.x)*.96);
+  q.y+=sin(q.x*3.+t*.63)*.10+sin(q.x*5.-travel)*(.035+.044*e.r);
+  q.x+=sin(q.y*4.7-t*.51)*(.11+.09*mid);
+  float x=q.x;
+  vec3 c=vec3(.002,.004,.014)+stars(p,travel)*.36;
+  for(int i=0;i<5;i++) {
+    float k=float(i), z=k*.25;
+    float tone=band(.045+z*.84);
+    float phase=x*(2.7+z*.84)+k*1.16+t*.84;
+    float arc=sin(phase)*(.2+bass*.13+e.r*.084)+cos(x*4.5-t*.7+k*.7)*.085;
+    arc+=sin(x*7.+t+k*.85)*(.02+.035*midHit)+.035*(z-.5);
+    float width=.018+(.065+.07*tone+.05*e.g)*(.5+.5*cos(phase*1.3+travel+k));
+    float d=(q.y-arc)/width;
+    float face=clamp(1.-abs(d),0.,1.);
+    float stripes=pow(.5+.5*cos(d*32.+k+sin(x*6.+t)*2.),5.);
+    vec3 dye=jewel(colorPhase*.6+.17*z+.14*x+.09*sin(phase)+.28+.12*d);
+    float edge=filament(abs(d)-.85,.017+.008/max(.12,width*6.));
+    float mist=exp(-abs(d)*1.9);
+    c+=dye*(mist*.32+sqrt(face)*(.11+stripes*.53))*(.65+tone*.76+e.a*.5);
+    c+=mix(dye,vec3(.85,.97,1.),.42)*edge*(.57+treble*.38+trebleHit*.28+e.b*.38);
+    c+=dye*exp(-abs(q.y-arc)*11.)*.046;
+  }
+  return c;
 }
 vec3 current(vec2 p) {
   vec2 q=rot(turn*.3)*p*(2.4-bass*.35);
@@ -326,7 +405,7 @@ vec3 aurora(vec2 p) {
     shape+=wave(fract(x*.15+.5))*waveGain*(.012+band(depth)*.025);
     float d=q.y-shape-(depth-.5)*(.9+bassSlow*.3);
     float width=.038+mid*.028+depth*.012;
-    float sheet=exp(-pow(d/width,2.));
+    float sheet=exp(-d*d/(width*width));
     float pleat=.6+.4*sin(x*36.+sin(x*6.-morph)*5.+k*.9);
     float threads=.78+.22*sin(x*145.+sin(x*17.-morph)*4.+k*2.1);
     vec3 hue=jewel(depth*.33+colorPhase*.5+x*.055);
@@ -378,13 +457,13 @@ void main() {
   if(mode==0) c=prism(p,false);
   else if(mode==1) c=ocean(p);
   else if(mode==2) c=terrain(p,false);
-  else if(mode==3) c=ribbons(p,false);
+  else if(mode==3) c=silk(p);
   else if(mode==4) c=cosmos(p,false);
   else if(mode==5) c=cosmos(p,true);
   else if(mode==6) c=plasma(p,false);
   else if(mode==7) c=plasma(p,true);
   else if(mode==8) c=terrain(p,true);
-  else if(mode==9) c=ribbons(p,true);
+  else if(mode==9) c=neonRibbons(p);
   else if(mode==10) c=tunnel(p);
   else if(mode==11) c=prism(p,true);
   else if(mode==12) c=spectrum(p);
@@ -392,7 +471,8 @@ void main() {
   else if(mode==14) c=ambient(p);
   else if(mode==15) c=current(p);
   else if(mode==16) c=garden(p);
-  else c=aurora(p);
+  else if(mode==17) c=aurora(p);
+  else c=iris(p);
   // Time-based feedback avoids frame-rate-dependent trails. Never warp in reduced motion.
   float psychedelic=(mode==0 || mode==9 || mode==10 || mode==11)?1.:0.;
   vec2 centered=uv-.5;
@@ -409,7 +489,7 @@ void main() {
   c*=intensity*(.8+energy*.35+beat*.07);
   // Bounded light accumulation prevents feedback from bleaching every color.
   c=c/(1.+max(c-vec3(.75),vec3(0.)));
-  if(mode>=15) c=mix(c,trail,persistence*edge);
+  if(mode>=15 || mode==3) c=mix(c,trail,persistence*edge);
   else c=mix(c,max(c,trail*.985),persistence*edge);
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }
